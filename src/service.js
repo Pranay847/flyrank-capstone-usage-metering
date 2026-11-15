@@ -81,9 +81,13 @@ export class BillingService {
   }
 
   queueReconciliation(tenant, key) {
+    if (!key) throw fail(400, 'idempotency-key is required');
     this.ensureTenant(tenant);
     this.db.prepare(`INSERT OR IGNORE INTO jobs(tenant_id,type,idempotency_key,created_at) VALUES(?,'stripe_reconciliation',?,?)`).run(tenant,key,new Date().toISOString());
-    return this.db.prepare('SELECT * FROM jobs WHERE idempotency_key=?').get(key);
+    // idempotency_key is globally unique, so scope the lookup to the caller: a key already owned by another tenant must not return that tenant's job.
+    const job = this.db.prepare('SELECT * FROM jobs WHERE idempotency_key=? AND tenant_id=?').get(key, tenant);
+    if (!job) throw fail(409, 'idempotency-key already used');
+    return job;
   }
 
   runReconciliation(tenant, id, stripeSnapshot = {}) {
