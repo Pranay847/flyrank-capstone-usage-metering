@@ -4,7 +4,13 @@ import { BillingService } from './service.js';
 
 function send(res, status, value, headers = {}) { res.writeHead(status, { 'content-type': 'application/json', ...headers }); res.end(JSON.stringify(value)); }
 async function rawBody(req) { let raw=''; for await (const chunk of req) { raw += chunk; if (raw.length > 32768) throw Object.assign(new Error('body too large'), { status: 413 }); } return raw; }
-function parsed(raw) { if (!raw) return {}; try { return JSON.parse(raw); } catch { throw Object.assign(new Error('invalid JSON'), { status: 400 }); } }
+function parsed(raw) {
+  if (!raw) return {};
+  let value; try { value = JSON.parse(raw); } catch { throw Object.assign(new Error('invalid JSON'), { status: 400 }); }
+  // Handlers read fields off the body; null/array/scalar would be a TypeError 500 (or silently ignored).
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) throw Object.assign(new Error('JSON body must be an object'), { status: 400 });
+  return value;
+}
 
 export function createApp(options = {}) {
   const db = options.db || openDatabase(options.databasePath || process.env.DATABASE_PATH || ':memory:');

@@ -24,3 +24,12 @@ test('calls endpoint always meters api_calls', () => withServer(async (call) => 
   assert.equal(res.status, 201);
   assert.equal((await res.json()).event.kind, 'api_calls');
 }));
+
+test('non-object JSON bodies are 400, not 500', () => withServer(async (call) => {
+  for (const [path, key] of [['/api/generate', 'n1'], ['/api/checkout'], ['/api/calls', 'n2']])
+    for (const body of ['null', '[]', '5']) {
+      const res = await call(path, body, key);
+      assert.equal(res.status, 400, `${path} ${body}`);
+      assert.match((await res.json()).error, /JSON body must be an object/);
+    }
+}));
