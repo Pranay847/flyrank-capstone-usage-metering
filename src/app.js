@@ -22,9 +22,11 @@ export function createApp(options = {}) {
       const tenant = req.headers['x-tenant-id']; if (!tenant) return send(res,400,{error:'x-tenant-id is required'});
       if (req.method === 'POST' && url.pathname === '/api/generate') {
         const input = parsed(await rawBody(req));
-        return send(res,201,service.record(tenant,req.headers['idempotency-key'],{kind:'ai_tokens',quantity:input.input_tokens+input.cached_input_tokens+input.output_tokens+input.reasoning_tokens,...input}));
+        // kind/quantity are derived server-side and set last so the body cannot override them (quota bypass); missing categories count as 0.
+        const quantity = ['input_tokens','cached_input_tokens','output_tokens','reasoning_tokens'].reduce((n,k)=>n+(input[k] ?? 0),0);
+        return send(res,201,service.record(tenant,req.headers['idempotency-key'],{...input,kind:'ai_tokens',quantity}));
       }
-      if (req.method === 'POST' && url.pathname === '/api/calls') return send(res,201,service.record(tenant,req.headers['idempotency-key'],{kind:'api_calls',...parsed(await rawBody(req))}));
+      if (req.method === 'POST' && url.pathname === '/api/calls') return send(res,201,service.record(tenant,req.headers['idempotency-key'],{...parsed(await rawBody(req)),kind:'api_calls'}));
       if (req.method === 'GET' && url.pathname === '/api/usage') return send(res,200,service.rollup(tenant));
       if (req.method === 'POST' && url.pathname === '/api/checkout') return send(res,201,service.checkout(tenant,parsed(await rawBody(req)).plan));
       if (req.method === 'POST' && url.pathname === '/api/jobs/reconcile') return send(res,202,service.queueReconciliation(tenant,req.headers['idempotency-key']));
