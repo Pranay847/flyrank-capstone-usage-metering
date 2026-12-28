@@ -60,6 +60,8 @@ export class BillingService {
     if (this.db.prepare('SELECT 1 FROM webhook_events WHERE event_id=?').get(event.id)) return { duplicate: true, processed: false };
     const object = event.data.object; const tenant = object.metadata?.tenant_id;
     if (!tenant) throw fail(400, 'webhook tenant metadata missing');
+    // An unknown plan would be mirrored and then break rollup()/record() for this tenant (plans[plan] undefined); reject before recording the event so it can be retried.
+    if (event.type === 'customer.subscription.updated' && !Object.hasOwn(plans, object.plan ?? 'pro')) throw fail(400, 'unknown plan in subscription webhook');
     this.ensureTenant(tenant);
     this.db.exec('BEGIN IMMEDIATE');
     try {
